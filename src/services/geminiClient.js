@@ -1,55 +1,82 @@
-const { GoogleGenAI } = require('@google/generative-ai');
+const { GoogleGenAI } = require('@google/genai');
 const logger = require('../utils/logger');
 
 // Initialize Gemini Client
-let geminiModel = null;
+let ai = null;
 const apiKey = process.env.GEMINI_API_KEY || 'mock';
 
-if (apiKey && apiKey !== 'mock_gemini_api_key_placeholder' && apiKey !== 'mock') {
+if (
+  apiKey &&
+  apiKey !== 'mock_gemini_api_key_placeholder' &&
+  apiKey !== 'mock'
+) {
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    geminiModel = ai.getGenerativeModel({ model: 'gemini-1.5-flash' });
-    logger.i('🤖 Google Gemini GenerativeModel client initialized.');
+    ai = new GoogleGenAI({
+      apiKey,
+    });
+
+    logger.info('🤖 Google Gemini 2.5 Flash client initialized.');
   } catch (err) {
-    logger.error('Failed to initialize Google Gemini client, falling back to simulator: ' + err.message);
+    logger.error(
+      'Failed to initialize Google Gemini client, falling back to simulator: ' +
+        err.message
+    );
   }
 }
 
 class GeminiClient {
   static async *generateStream(systemInstruction, userPrompt) {
-    if (geminiModel) {
+    if (ai) {
       try {
-        const result = await geminiModel.generateContentStream({
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: {
+        const response = await ai.models.generateContentStream({
+          model: 'gemini-2.5-flash',
+          contents: userPrompt,
+          config: {
             systemInstruction,
-            maxOutputTokens: 800,
+            temperature: 0.3,
+            maxOutputTokens: 2048,
           },
         });
 
-        for await (const chunk of result.stream) {
-          yield chunk.text();
+        for await (const chunk of response) {
+          if (chunk.text) {
+            yield chunk.text;
+          }
         }
+
         return;
       } catch (err) {
-        logger.error('Gemini API call failed, running fallback simulation: ' + err.message);
+        logger.error(
+          'Gemini API call failed, running fallback simulation: ' +
+            err.message
+        );
       }
     }
 
-    // Fallback streaming simulation
-    const simulatedResponse = `[SIMULATED GEMINI RESPONSE]\nThank you for reaching out. Based on the system instruction ("${systemInstruction.substring(0, 50)}..."), here is the clinical educational guidance:\n` +
-        `- Keep hydration levels steady.\n` +
-        `- Log metrics regularly to see insight correlations.\n` +
-        `- Consult your physician for any diagnosis.\n\n` +
-        `**Suggested Follow-up Questions:**\n` +
-        `- Can you list the recommended daily schedules?`;
-    
-    const chunks = simulatedResponse.split(' ');
-    let text = '';
-    for (let i = 0; i < chunks.length; i++) {
+    // -------------------------------
+    // Fallback Streaming Simulation
+    // -------------------------------
+
+    const simulatedResponse =
+      `[SIMULATED GEMINI RESPONSE]\n\n` +
+      `Thank you for reaching out.\n\n` +
+      `Based on your information:\n\n` +
+      `• Stay hydrated.\n` +
+      `• Continue regular health tracking.\n` +
+      `• Follow your healthcare provider's advice.\n\n` +
+      `Suggested Follow-up Questions:\n` +
+      `• Can you provide a daily care routine?\n` +
+      `• What warning signs should I watch for?`;
+
+    const words = simulatedResponse.split(' ');
+    let currentText = '';
+
+    for (const word of words) {
       await new Promise((resolve) => setTimeout(resolve, 40));
-      text += (i === 0 ? '' : ' ') + chunks[i];
-      yield text;
+
+      currentText += (currentText ? ' ' : '') + word;
+
+      yield currentText;
     }
   }
 }
